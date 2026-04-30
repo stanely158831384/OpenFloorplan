@@ -53,6 +53,8 @@ public struct LeadPackageBuilder: Sendable {
         #if canImport(UIKit)
         let geometry = makeFloorPlanGeometry(from: draft, schema: schema)
         let wallSegments = sanitizeAndDeduplicateSegments(geometry.segments)
+        let doorSegments = sanitizeAndDeduplicateSegments(extractDoorSegments(from: draft.scanResult?.metadata ?? [:]))
+        let windowSegments = sanitizeAndDeduplicateSegments(extractWindowSegments(from: draft.scanResult?.metadata ?? [:]))
         guard !wallSegments.isEmpty else {
             try Data().write(to: targetURL, options: .atomic)
             return targetURL
@@ -75,6 +77,22 @@ public struct LeadPackageBuilder: Sendable {
             cg.setStrokeColor(UIColor.black.cgColor)
             cg.setLineWidth(10)
             drawSegments(wallSegments, cg: cg, mapX: mapX, mapY: mapY)
+
+            // Draw door geometry in the room-type plan so installers can see entry positions.
+            cg.setStrokeColor(UIColor.systemRed.cgColor)
+            cg.setLineWidth(7)
+            drawSegments(doorSegments, cg: cg, mapX: mapX, mapY: mapY)
+            for segment in doorSegments {
+                let start = CGPoint(x: mapX(segment.x1), y: mapY(segment.y1))
+                let end = CGPoint(x: mapX(segment.x2), y: mapY(segment.y2))
+                let radius = hypot(end.x - start.x, end.y - start.y)
+                cg.addArc(tangent1End: start, tangent2End: end, radius: max(24, radius))
+                cg.strokePath()
+            }
+
+            cg.setStrokeColor(UIColor.systemBlue.cgColor)
+            cg.setLineWidth(7)
+            drawSegments(windowSegments, cg: cg, mapX: mapX, mapY: mapY)
 
             let lengthGreen = UIColor(red: 31 / 255, green: 94 / 255, blue: 59 / 255, alpha: 1)
             for s in wallSegments {
