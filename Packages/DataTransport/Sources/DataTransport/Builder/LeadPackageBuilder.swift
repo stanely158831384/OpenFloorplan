@@ -168,7 +168,8 @@ public struct LeadPackageBuilder: Sendable {
         let doorSegments = sanitizeAndDeduplicateSegments(extractDoorSegments(from: draft.scanResult?.metadata ?? [:]))
         let windowSegments = sanitizeAndDeduplicateSegments(extractWindowSegments(from: draft.scanResult?.metadata ?? [:]))
         let openingSegments = sanitizeAndDeduplicateSegments(extractOpeningSegments(from: draft.scanResult?.metadata ?? [:]))
-        let objectRects = sanitizeObjectRects(extractObjectRects(from: draft.scanResult?.metadata ?? [:]))
+        let rawObjectRects = sanitizeObjectRects(extractObjectRects(from: draft.scanResult?.metadata ?? [:]))
+        let objectRects = filteredRenderableObjectRects(rawObjectRects, geometry: geometry)
         let all = wallSegments + doorSegments + windowSegments + openingSegments
         guard !all.isEmpty else {
             try Data().write(to: targetURL, options: .atomic)
@@ -194,11 +195,11 @@ public struct LeadPackageBuilder: Sendable {
             cg.setLineWidth(10)
             drawSegments(wallSegments, cg: cg, mapX: mapX, mapY: mapY)
 
-            let objectStroke = UIColor(red: 36 / 255, green: 95 / 255, blue: 163 / 255, alpha: 1)
-            let objectFill = UIColor(red: 191 / 255, green: 220 / 255, blue: 255 / 255, alpha: 0.75)
+            let objectStroke = UIColor(red: 63 / 255, green: 117 / 255, blue: 179 / 255, alpha: 1)
+            let objectFill = UIColor(red: 198 / 255, green: 226 / 255, blue: 255 / 255, alpha: 0.32)
             cg.setStrokeColor(objectStroke.cgColor)
             cg.setFillColor(objectFill.cgColor)
-            cg.setLineWidth(4)
+            cg.setLineWidth(2)
             for rect in objectRects {
                 let corners = rect.corners
                 guard corners.count == 4 else { continue }
@@ -226,7 +227,7 @@ public struct LeadPackageBuilder: Sendable {
                     in: labelRect,
                     withAttributes: [
                         .font: UIFont.boldSystemFont(ofSize: 20),
-                        .foregroundColor: UIColor.black,
+                        .foregroundColor: UIColor(red: 22 / 255, green: 63 / 255, blue: 116 / 255, alpha: 1),
                         .paragraphStyle: centeredParagraph()
                     ]
                 )
@@ -956,6 +957,71 @@ public struct LeadPackageBuilder: Sendable {
             guard abs(rect.cx) < 5000, abs(rect.cy) < 5000 else { return false }
             return true
         }
+    }
+
+    private func filteredRenderableObjectRects(_ rects: [ObjectRect2D], geometry: FloorPlanGeometry) -> [ObjectRect2D] {
+        guard !rects.isEmpty else { return [] }
+        let roomArea = max(0.5, geometry.width * geometry.depth)
+        let maxObjectArea = roomArea * 0.35
+        let minObjectArea = 0.03
+
+        // Remove obvious outliers and near-duplicates that cause heavy overdraw (appears as black blocks).
+        let areaFiltered = rects.filter { rect in
+            let area = rect.w * rect.d
+            return area.isFinite && area >= minObjectArea && area <= maxObjectArea
+        }
+
+        var dedup: [ObjectRect2D] = []
+        var seen = Set<String>()
+        for rect in areaFiltered {
+            let key = normalizedObjectRectKey(rect)
+            guard !seen.contains(key) else { continue }
+            seen.insert(key)
+            dedup.append(rect)
+        }
+
+        var accepted: [ObjectRect2D] = []
+        accepted.reserveCapacity(dedup.count)
+        for rect in dedup {
+            let bounds = objectBounds(rect)
+            let isNearDuplicate = accepted.contains { existing in
+                let overlap = overlapRatio(a: bounds, b: objectBounds(existing))
+                return overlap > 0.82 && rect.label == existing.label
+            }
+            if !isNearDuplicate {
+                accepted.append(rect)
+            }
+            if accepted.count >= 36 { break }
+        }
+        return accepted
+    }
+
+    private func normalizedObjectRectKey(_ rect: ObjectRect2D) -> String {
+        let cx = roundTo3(rect.cx)
+        let cy = roundTo3(rect.cy)
+        let w = roundTo3(rect.w)
+        let d = roundTo3(rect.d)
+        let r = roundTo3(rect.rot)
+        return "\(rect.label)|\(cx),\(cy),\(w),\(d),\(r)"
+    }
+
+    private func objectBounds(_ rect: ObjectRect2D) -> (minX: Double, minY: Double, maxX: Double, maxY: Double) {
+        let corners = rect.corners
+        let xs = corners.map { $0.0 }
+        let ys = corners.map { $0.1 }
+        return (xs.min() ?? rect.cx, ys.min() ?? rect.cy, xs.max() ?? rect.cx, ys.max() ?? rect.cy)
+    }
+
+    private func overlapRatio(
+        a: (minX: Double, minY: Double, maxX: Double, maxY: Double),
+        b: (minX: Double, minY: Double, maxX: Double, maxY: Double)
+    ) -> Double {
+        let xOverlap = max(0, min(a.maxX, b.maxX) - max(a.minX, b.minX))
+        let yOverlap = max(0, min(a.maxY, b.maxY) - max(a.minY, b.minY))
+        let intersection = xOverlap * yOverlap
+        let areaA = max(0.0001, (a.maxX - a.minX) * (a.maxY - a.minY))
+        let areaB = max(0.0001, (b.maxX - b.minX) * (b.maxY - b.minY))
+        return intersection / min(areaA, areaB)
     }
 
     private func inferRoomType(from metadata: [String: String]) -> String {

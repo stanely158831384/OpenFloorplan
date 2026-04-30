@@ -171,7 +171,7 @@ public struct PDFCompiler: PDFCompiling {
         UIColor(white: 0.98, alpha: 1).setFill()
         UIBezierPath(roundedRect: drawRect, cornerRadius: 10).fill()
 
-        let objectSegments: [LinearSegment] = objectRects.flatMap { rect -> [LinearSegment] in
+        let rawObjectSegments: [LinearSegment] = objectRects.flatMap { rect -> [LinearSegment] in
             let corners = rect.corners
             guard corners.count == 4 else { return [] }
             return [
@@ -181,7 +181,7 @@ public struct PDFCompiler: PDFCompiling {
                 .init(x1: corners[3].x, y1: corners[3].y, x2: corners[0].x, y2: corners[0].y)
             ]
         }
-        let all = wallSegments + doorSegments + windowSegments + openingSegments + objectSegments
+        let all = wallSegments + doorSegments + windowSegments + openingSegments + rawObjectSegments
         guard !all.isEmpty else { return }
         let xs = all.flatMap { [$0.x1, $0.x2] }
         let ys = all.flatMap { [$0.y1, $0.y2] }
@@ -189,6 +189,8 @@ public struct PDFCompiler: PDFCompiling {
         let minY = ys.min() ?? -1, maxY = ys.max() ?? 1
         let width = max(0.1, maxX - minX)
         let height = max(0.1, maxY - minY)
+        let roomArea = width * height
+        let filteredObjectRects = filteredRenderableObjectRects(objectRects, roomArea: roomArea)
         let padding: CGFloat = 28
         let scale = min((drawRect.width - padding * 2) / width, (drawRect.height - padding * 2) / height)
         let mapX: (Double) -> CGFloat = { drawRect.minX + padding + CGFloat(($0 - minX)) * scale }
@@ -208,7 +210,7 @@ public struct PDFCompiler: PDFCompiling {
             let dy = s.y2 - s.y1
             let length = sqrt(dx * dx + dy * dy)
             let label = String(format: "%.2f m", length)
-            let adjusted = bestWallLabelAnchor(center: (mx, my), dx: dx, dy: dy, objectRects: objectRects)
+            let adjusted = bestWallLabelAnchor(center: (mx, my), dx: dx, dy: dy, objectRects: filteredObjectRects)
             let point = CGPoint(x: mapX(adjusted.0), y: mapY(adjusted.1))
             let rect = CGRect(x: point.x - 26, y: point.y - 8, width: 52, height: 14)
             (label as NSString).draw(
@@ -252,12 +254,12 @@ public struct PDFCompiler: PDFCompiling {
         drawSegments(openingSegments, cg: cg, mapX: mapX, mapY: mapY)
         cg.setLineDash(phase: 0, lengths: [])
 
-        let objectStroke = UIColor(red: 36 / 255, green: 95 / 255, blue: 163 / 255, alpha: 1)
-        let objectFill = UIColor(red: 191 / 255, green: 220 / 255, blue: 255 / 255, alpha: 0.75)
+        let objectStroke = UIColor(red: 63 / 255, green: 117 / 255, blue: 179 / 255, alpha: 1)
+        let objectFill = UIColor(red: 198 / 255, green: 226 / 255, blue: 255 / 255, alpha: 0.32)
         cg.setStrokeColor(objectStroke.cgColor)
         cg.setFillColor(objectFill.cgColor)
-        cg.setLineWidth(1.5)
-        for rect in objectRects {
+        cg.setLineWidth(1.3)
+        for rect in filteredObjectRects {
             let corners = rect.corners
             guard corners.count == 4 else { continue }
             cg.beginPath()
@@ -284,7 +286,7 @@ public struct PDFCompiler: PDFCompiling {
                 in: labelRect1,
                 withAttributes: [
                     .font: UIFont.systemFont(ofSize: 8.5),
-                    .foregroundColor: UIColor.black,
+                    .foregroundColor: UIColor(red: 22 / 255, green: 63 / 255, blue: 116 / 255, alpha: 1),
                     .paragraphStyle: centeredParagraph()
                 ]
             )
@@ -419,6 +421,45 @@ public struct PDFCompiler: PDFCompiling {
         return rects
     }
 
+    private func filteredRenderableObjectRects(_ rects: [ObjectRect2D], roomArea: Double) -> [ObjectRect2D] {
+        guard !rects.isEmpty else { return [] }
+        let maxObjectArea = max(0.2, roomArea * 0.35)
+        let minObjectArea = 0.03
+        let safeRects = rects.filter { rect in
+            guard
+                rect.cx.isFinite, rect.cy.isFinite,
+                rect.w.isFinite, rect.d.isFinite,
+                rect.rot.isFinite
+            else { return false }
+            let area = rect.w * rect.d
+            guard area >= minObjectArea, area <= maxObjectArea else { return false }
+            guard rect.w > 0.05, rect.d > 0.05, rect.w < 50, rect.d < 50 else { return false }
+            return true
+        }
+
+        var seen = Set<String>()
+        var dedup: [ObjectRect2D] = []
+        dedup.reserveCapacity(safeRects.count)
+        for rect in safeRects {
+            let key = "\(rect.label)|\(round(rect.cx * 1000) / 1000),\(round(rect.cy * 1000) / 1000),\(round(rect.w * 1000) / 1000),\(round(rect.d * 1000) / 1000),\(round(rect.rot * 1000) / 1000)"
+            guard !seen.contains(key) else { continue }
+            seen.insert(key)
+            dedup.append(rect)
+        }
+
+        var accepted: [ObjectRect2D] = []
+        for rect in dedup {
+            let bounds = rect.bounds
+            let duplicate = accepted.contains { existing in
+                let overlap = bounds.overlapRatio(with: existing.bounds)
+                return overlap > 0.82 && rect.label == existing.label
+            }
+            if !duplicate { accepted.append(rect) }
+            if accepted.count >= 36 { break }
+        }
+        return accepted
+    }
+
     private func normalizedFloorPlanObjectLabel(_ raw: String) -> String {
         // Normalize scanner/vendor labels into stable display names.
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -502,6 +543,28 @@ private struct ObjectRect2D {
             let y = point.0 * s + point.1 * c + cy
             return (x, y)
         }
+    }
+
+    var bounds: RectBounds {
+        let xs = corners.map { $0.x }
+        let ys = corners.map { $0.y }
+        return .init(minX: xs.min() ?? cx, minY: ys.min() ?? cy, maxX: xs.max() ?? cx, maxY: ys.max() ?? cy)
+    }
+}
+
+private struct RectBounds {
+    let minX: Double
+    let minY: Double
+    let maxX: Double
+    let maxY: Double
+
+    func overlapRatio(with other: RectBounds) -> Double {
+        let xOverlap = max(0, min(maxX, other.maxX) - max(minX, other.minX))
+        let yOverlap = max(0, min(maxY, other.maxY) - max(minY, other.minY))
+        let intersection = xOverlap * yOverlap
+        let areaA = max(0.0001, (maxX - minX) * (maxY - minY))
+        let areaB = max(0.0001, (other.maxX - other.minX) * (other.maxY - other.minY))
+        return intersection / min(areaA, areaB)
     }
 }
 #endif
