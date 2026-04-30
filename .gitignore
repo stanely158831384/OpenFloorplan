@@ -1,0 +1,11 @@
+# Xcode / SwiftPM build artifacts
+.build/
+build/
+DerivedData/
+
+# User-specific Xcode data
+*.xcuserstate
+xcuserdata/
+
+# macOS
+.DS_Store

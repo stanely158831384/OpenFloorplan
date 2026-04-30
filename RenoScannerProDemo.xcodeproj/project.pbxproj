@@ -1,0 +1,395 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		13091F7B93CE06381BDE23C9 /* RenoScannerProApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D770F142684C34C552B941F /* RenoScannerProApp.swift */; };
+		1E6A0D4A4B3344C6A7E9B112 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 1E6A0D4A4B3344C6A7E9B111 /* LaunchScreen.storyboard */; };
+		2B0F32EC1839428631009022 /* AppCore in Frameworks */ = {isa = PBXBuildFile; productRef = C72CD8EAE53E58BCFBE1CA26 /* AppCore */; };
+		4C389895335CE4E2D2387ED5 /* AppBootstrap.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0019F223F82253A56084C601 /* AppBootstrap.swift */; };
+		6D6FA3820748E3C181925CAF /* Presentation in Frameworks */ = {isa = PBXBuildFile; productRef = 75841BE84C6A47C6C9390B31 /* Presentation */; };
+		B32A0EF4B4A1199F174E89C6 /* DomainServices in Frameworks */ = {isa = PBXBuildFile; productRef = 3EF8238B4E6AE5CC931AB123 /* DomainServices */; };
+		BFD96CF1E3AD7E7E4A3D2DDB /* DataTransport in Frameworks */ = {isa = PBXBuildFile; productRef = F7FE7B70A402821525BDA725 /* DataTransport */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		0019F223F82253A56084C601 /* AppBootstrap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppBootstrap.swift; sourceTree = "<group>"; };
+		1E6A0D4A4B3344C6A7E9B111 /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = LaunchScreen.storyboard; sourceTree = "<group>"; };
+		38D696A1998D4851103E37AF /* DomainServices */ = {isa = PBXFileReference; lastKnownFileType = folder; name = DomainServices; path = Packages/DomainServices; sourceTree = SOURCE_ROOT; };
+		6D770F142684C34C552B941F /* RenoScannerProApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenoScannerProApp.swift; sourceTree = "<group>"; };
+		7C1C09DBE9BB2ACA0E830AAF /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		D184DB3C3D1700C15819F947 /* AppCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = AppCore; path = Packages/AppCore; sourceTree = SOURCE_ROOT; };
+		EB34FBACD6A2FA4F015906D5 /* RenoScannerProDemo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = RenoScannerProDemo.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		EC73FEBED15724F8F24E5EA7 /* DataTransport */ = {isa = PBXFileReference; lastKnownFileType = folder; name = DataTransport; path = Packages/DataTransport; sourceTree = SOURCE_ROOT; };
+		FA9C1B1A7C5F33FE0E5007C0 /* Presentation */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Presentation; path = Packages/Presentation; sourceTree = SOURCE_ROOT; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		C21602DA293847E55C317376 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				2B0F32EC1839428631009022 /* AppCore in Frameworks */,
+				B32A0EF4B4A1199F174E89C6 /* DomainServices in Frameworks */,
+				BFD96CF1E3AD7E7E4A3D2DDB /* DataTransport in Frameworks */,
+				6D6FA3820748E3C181925CAF /* Presentation in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		4431F26E3DC8BA878E566C1F = {
+			isa = PBXGroup;
+			children = (
+				506CAA799AF19F37A1437F7F /* AppHost */,
+				F5903DFCA775D80EF4045104 /* Packages */,
+				AA2B9F6AEC68E163B0C794F0 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		506CAA799AF19F37A1437F7F /* AppHost */ = {
+			isa = PBXGroup;
+			children = (
+				0019F223F82253A56084C601 /* AppBootstrap.swift */,
+				7C1C09DBE9BB2ACA0E830AAF /* Info.plist */,
+				1E6A0D4A4B3344C6A7E9B111 /* LaunchScreen.storyboard */,
+				6D770F142684C34C552B941F /* RenoScannerProApp.swift */,
+			);
+			path = AppHost;
+			sourceTree = "<group>";
+		};
+		AA2B9F6AEC68E163B0C794F0 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				EB34FBACD6A2FA4F015906D5 /* RenoScannerProDemo.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		F5903DFCA775D80EF4045104 /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				D184DB3C3D1700C15819F947 /* AppCore */,
+				EC73FEBED15724F8F24E5EA7 /* DataTransport */,
+				38D696A1998D4851103E37AF /* DomainServices */,
+				FA9C1B1A7C5F33FE0E5007C0 /* Presentation */,
+			);
+			path = Packages;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		89C910C53B3E41BE46524007 /* RenoScannerProDemo */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 348A713D70049332B38C664F /* Build configuration list for PBXNativeTarget "RenoScannerProDemo" */;
+			buildPhases = (
+				F00B90B0CDA8410F3DFA2F66 /* Sources */,
+				C21602DA293847E55C317376 /* Frameworks */,
+				1E6A0D4A4B3344C6A7E9B113 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = RenoScannerProDemo;
+			packageProductDependencies = (
+				C72CD8EAE53E58BCFBE1CA26 /* AppCore */,
+				3EF8238B4E6AE5CC931AB123 /* DomainServices */,
+				F7FE7B70A402821525BDA725 /* DataTransport */,
+				75841BE84C6A47C6C9390B31 /* Presentation */,
+			);
+			productName = RenoScannerProDemo;
+			productReference = EB34FBACD6A2FA4F015906D5 /* RenoScannerProDemo.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		1889CABEFC1E83FBB5772E1C /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					89C910C53B3E41BE46524007 = {
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = 6D02F4DA508998AB00067F23 /* Build configuration list for PBXProject "RenoScannerProDemo" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 4431F26E3DC8BA878E566C1F;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				9C89ECBAEA3A621D24EDAFFC /* XCLocalSwiftPackageReference "Packages/AppCore" */,
+				3C5F164D3243FBF0D64B5319 /* XCLocalSwiftPackageReference "Packages/DataTransport" */,
+				3394857EF5D65832217E3C2F /* XCLocalSwiftPackageReference "Packages/DomainServices" */,
+				2900B1BFC8C6EBE308AB7DE8 /* XCLocalSwiftPackageReference "Packages/Presentation" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = AA2B9F6AEC68E163B0C794F0 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				89C910C53B3E41BE46524007 /* RenoScannerProDemo */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		1E6A0D4A4B3344C6A7E9B113 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1E6A0D4A4B3344C6A7E9B112 /* LaunchScreen.storyboard in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		F00B90B0CDA8410F3DFA2F66 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4C389895335CE4E2D2387ED5 /* AppBootstrap.swift in Sources */,
+				13091F7B93CE06381BDE23C9 /* RenoScannerProApp.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		3404F240914C95748BE7D376 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		80B575955BF2DD5177600321 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 4W298D9FC5;
+				INFOPLIST_FILE = AppHost/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.renoscanner.demo;
+				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		84D2D63026C35B58DB435915 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		CA029DFCFB0903A9B9CF6F68 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 4W298D9FC5;
+				INFOPLIST_FILE = AppHost/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.renoscanner.demo;
+				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		348A713D70049332B38C664F /* Build configuration list for PBXNativeTarget "RenoScannerProDemo" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				80B575955BF2DD5177600321 /* Debug */,
+				CA029DFCFB0903A9B9CF6F68 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		6D02F4DA508998AB00067F23 /* Build configuration list for PBXProject "RenoScannerProDemo" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				3404F240914C95748BE7D376 /* Debug */,
+				84D2D63026C35B58DB435915 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		2900B1BFC8C6EBE308AB7DE8 /* XCLocalSwiftPackageReference "Packages/Presentation" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/Presentation;
+		};
+		3394857EF5D65832217E3C2F /* XCLocalSwiftPackageReference "Packages/DomainServices" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/DomainServices;
+		};
+		3C5F164D3243FBF0D64B5319 /* XCLocalSwiftPackageReference "Packages/DataTransport" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/DataTransport;
+		};
+		9C89ECBAEA3A621D24EDAFFC /* XCLocalSwiftPackageReference "Packages/AppCore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/AppCore;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		3EF8238B4E6AE5CC931AB123 /* DomainServices */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = DomainServices;
+		};
+		75841BE84C6A47C6C9390B31 /* Presentation */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = Presentation;
+		};
+		C72CD8EAE53E58BCFBE1CA26 /* AppCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = AppCore;
+		};
+		F7FE7B70A402821525BDA725 /* DataTransport */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = DataTransport;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 1889CABEFC1E83FBB5772E1C /* Project object */;
+}

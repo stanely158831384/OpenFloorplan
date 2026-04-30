@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Workspace version = "1.0">
+   <FileRef location = "group:Packages/AppCore"/>
+   <FileRef location = "group:Packages/DomainServices"/>
+   <FileRef location = "group:Packages/DataTransport"/>
+   <FileRef location = "group:Packages/Presentation"/>
+   <FileRef location = "group:AppHost"/>
+</Workspace>
