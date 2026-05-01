@@ -8,6 +8,7 @@ public struct ScanningView: View {
     @ObservedObject private var viewModel: LeadFlowViewModel
     @State private var isShowingRoomPlanSheet = false
     @State private var isShowingPhotoCaptureSheet = false
+    @State private var isShowingCameraFloorplanSheet = false
     @State private var isNavigatingToInterview = false
     @State private var sketchStrokes: [CameraSketchStroke] = []
     @State private var activeSketchPoints: [CGPoint] = []
@@ -54,6 +55,9 @@ public struct ScanningView: View {
             roomPlanSheet
         }
         #endif
+        .fullScreenCover(isPresented: $isShowingCameraFloorplanSheet) {
+            cameraFloorplanSheet
+        }
         #if canImport(UIKit)
         .fullScreenCover(isPresented: $isShowingPhotoCaptureSheet) {
             CameraPhotoCaptureSheet(
@@ -121,7 +125,7 @@ public struct ScanningView: View {
                     set: { viewModel.setIndoorCaptureMode(useCamera: $0 == 1) }
                 )) {
                     Text("LiDAR").tag(0)
-                    Text("Camera Photos").tag(1)
+                    Text("Camera Floorplan").tag(1)
                 }
                 .pickerStyle(.segmented)
             }
@@ -413,7 +417,7 @@ public struct ScanningView: View {
         case .roomPlan:
             return "Start LiDAR Scan"
         case .videoWalkthrough:
-            return "Capture Named Photo"
+            return "Start Camera Floorplan"
         case .outdoorVideoWithGPS:
             return "Start Outdoor Capture"
         }
@@ -435,7 +439,7 @@ public struct ScanningView: View {
         case .roomPlan:
             return "RoomPlan LiDAR Capture"
         case .videoWalkthrough:
-            return "Camera Photo Capture"
+            return "ARKit Camera Floorplan"
         case .outdoorVideoWithGPS:
             return "Outdoor Video with GPS"
         }
@@ -446,7 +450,7 @@ public struct ScanningView: View {
         case .roomPlan:
             return "Walk slowly and capture all walls, doors and major objects."
         case .videoWalkthrough:
-            return "Take photos one by one. After each photo, input a name."
+            return "Walk and tap floor corners to outline room shape without LiDAR."
         case .outdoorVideoWithGPS:
             return "Record outdoor boundary video with location metadata."
         }
@@ -531,11 +535,7 @@ public struct ScanningView: View {
         case .roomPlan:
             isShowingRoomPlanSheet = true
         case .videoWalkthrough:
-            #if canImport(UIKit)
-            isShowingPhotoCaptureSheet = true
-            #else
-            viewModel.recordScanFailure(NSError(domain: "Scan", code: 1, userInfo: [NSLocalizedDescriptionKey: "Camera capture is unavailable on this platform."]))
-            #endif
+            isShowingCameraFloorplanSheet = true
         case .outdoorVideoWithGPS:
             do {
                 try viewModel.runScanSimulation()
@@ -553,6 +553,21 @@ public struct ScanningView: View {
 private struct CameraSketchStroke: Identifiable {
     let id = UUID()
     let points: [CGPoint]
+}
+
+extension ScanningView {
+    @ViewBuilder
+    private var cameraFloorplanSheet: some View {
+        ARKitCameraFloorplanSheet { result in
+            switch result {
+            case let .success(scanResult):
+                try? viewModel.applyScanResult(scanResult)
+            case let .failure(error):
+                viewModel.recordScanFailure(error)
+            }
+            isShowingCameraFloorplanSheet = false
+        }
+    }
 }
 
 #if canImport(UIKit) && canImport(AVFoundation)
