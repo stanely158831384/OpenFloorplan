@@ -6,13 +6,113 @@ import ARKit
 import SceneKit
 import UIKit
 
+private enum CameraFloorplanWorkflow: String, CaseIterable, Identifiable {
+    case quick360Draft
+    case walkLoopNoAnchor
+    case anchorCalibrated
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .quick360Draft:
+            return "Quick 360 Draft"
+        case .walkLoopNoAnchor:
+            return "Walk Loop (No Anchor)"
+        case .anchorCalibrated:
+            return "Anchor Calibrated"
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .quick360Draft:
+            return "Fast sketch from camera points for preview."
+        case .walkLoopNoAnchor:
+            return "Walk around room boundary once. App auto-builds outline from motion trace."
+        case .anchorCalibrated:
+            return "Use one known distance anchor for deliverable dimensions."
+        }
+    }
+
+    var metadataValue: String {
+        switch self {
+        case .quick360Draft:
+            return "quick_360_draft"
+        case .walkLoopNoAnchor:
+            return "walk_loop_no_anchor"
+        case .anchorCalibrated:
+            return "anchor_calibrated"
+        }
+    }
+
+    var requiresCalibration: Bool {
+        self == .anchorCalibrated
+    }
+}
+
 public struct ARKitCameraFloorplanSheet: View {
     private let onFinished: (Result<ScanResult, Error>) -> Void
+
     @Environment(\.dismiss) private var dismiss
     @StateObject private var model = ARKitFloorplanCaptureModel()
+    @State private var workflow: CameraFloorplanWorkflow = .quick360Draft
+    @State private var anchorStartIndex: Int = 0
+    @State private var anchorEndIndex: Int = 1
+    @State private var knownDistanceMetersText: String = ""
 
     public init(onFinished: @escaping (Result<ScanResult, Error>) -> Void) {
         self.onFinished = onFinished
+    }
+
+    private var knownDistanceMeters: Double? {
+        let raw = knownDistanceMetersText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !raw.isEmpty else { return nil }
+        let normalized = raw.replacingOccurrences(of: ",", with: ".")
+        guard let value = Double(normalized), value > 0 else { return nil }
+        return value
+    }
+
+    private var calibration: ARKitFloorplanCaptureModel.AnchorCalibration? {
+        guard workflow.requiresCalibration else { return nil }
+        guard let knownDistanceMeters else { return nil }
+        return model.makeCalibration(
+            startIndex: anchorStartIndex,
+            endIndex: anchorEndIndex,
+            knownDistanceMeters: knownDistanceMeters
+        )
+    }
+
+    private var canFinish: Bool {
+        if workflow == .walkLoopNoAnchor, model.isWalkLoopRecording {
+            return false
+        }
+        guard model.floorPoints.count >= 3 else { return false }
+        if workflow.requiresCalibration {
+            return calibration != nil
+        }
+        return true
+    }
+
+    private var areaLabel: String {
+        model.areaLabel(using: calibration)
+    }
+
+    private var availablePointIndices: [Int] {
+        Array(0..<max(model.floorPoints.count, 1))
+    }
+
+    private var calibrationStatusText: String {
+        guard workflow.requiresCalibration else {
+            return "Quick mode exports draft geometry without dimensional calibration."
+        }
+        guard model.floorPoints.count >= 2 else {
+            return "Add at least 2 points to enable anchor calibration."
+        }
+        guard let calibration else {
+            return "Choose two different points and enter known distance in meters."
+        }
+        return "Scale \(format(calibration.scaleFactor))x | measured \(format(calibration.measuredDistanceMeters)) m -> target \(format(calibration.knownDistanceMeters)) m"
     }
 
     public var body: some View {
@@ -45,7 +145,10 @@ public struct ARKitCameraFloorplanSheet: View {
 
                     Button("Done") {
                         do {
-                            let result = try model.finalizeScanResult()
+                            let result = try model.finalizeScanResult(
+                                workflow: workflow,
+                                calibration: calibration
+                            )
                             onFinished(.success(result))
                             dismiss()
                         } catch {
@@ -54,13 +157,38 @@ public struct ARKitCameraFloorplanSheet: View {
                         }
                     }
                     .buttonStyle(.borderedProminent)
-                    .disabled(model.floorPoints.count < 3)
+                    .disabled(!canFinish)
+                }
+
+                Picker("Workflow", selection: $workflow) {
+                    ForEach(CameraFloorplanWorkflow.allCases) { item in
+                        Text(item.title).tag(item)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .onChange(of: workflow) { _, newValue in
+                    model.setWorkflowHint(newValue)
                 }
 
                 HStack(spacing: 10) {
                     statChip(title: "Points", value: "\(model.floorPoints.count)")
-                    statChip(title: "Walls", value: "\(model.wallSegmentCount)")
-                    statChip(title: "Area", value: model.areaLabel)
+                    statChip(title: "Walls", value: "\(model.wallSegmentCount(using: calibration))")
+                    statChip(title: "Area", value: areaLabel)
+                }
+
+                Text(workflow.subtitle)
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.9))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(Color.black.opacity(0.42))
+                    .clipShape(Capsule())
+
+                if workflow.requiresCalibration {
+                    calibrationPanel
+                }
+                if workflow == .walkLoopNoAnchor {
+                    walkLoopPanel
                 }
 
                 Text(model.hintText)
@@ -72,6 +200,13 @@ public struct ARKitCameraFloorplanSheet: View {
                     .clipShape(Capsule())
             }
             .padding(12)
+        }
+        .onAppear {
+            model.setWorkflowHint(workflow)
+            normalizeAnchorSelections()
+        }
+        .onChange(of: model.floorPoints.count) { _, _ in
+            normalizeAnchorSelections()
         }
         .safeAreaInset(edge: .bottom) {
             HStack(spacing: 10) {
@@ -89,7 +224,7 @@ public struct ARKitCameraFloorplanSheet: View {
 
                 Spacer()
 
-                Text("Tap floor corners in order")
+                Text(workflow == .walkLoopNoAnchor ? "Walk around room boundary slowly" : "Tap floor corners in order")
                     .font(.footnote.weight(.medium))
                     .foregroundStyle(.secondary)
             }
@@ -97,6 +232,81 @@ public struct ARKitCameraFloorplanSheet: View {
             .padding(.vertical, 12)
             .background(.regularMaterial)
         }
+    }
+
+    @ViewBuilder
+    private var walkLoopPanel: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Walk Loop Capture")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.white)
+                .textCase(.uppercase)
+
+            Text("Start capture, walk around wall boundary once, then stop to auto-generate floor corners.")
+                .font(.caption2)
+                .foregroundStyle(.white.opacity(0.9))
+
+            HStack(spacing: 10) {
+                Button(model.isWalkLoopRecording ? "Stop & Build Outline" : "Start Walk Loop") {
+                    if model.isWalkLoopRecording {
+                        model.stopWalkLoopCapture()
+                    } else {
+                        model.startWalkLoopCapture()
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+
+                Text("Samples: \(model.walkLoopSampleCount)")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.95))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(Color.black.opacity(0.35))
+                    .clipShape(Capsule())
+            }
+        }
+        .padding(10)
+        .background(Color.black.opacity(0.42))
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+
+    @ViewBuilder
+    private var calibrationPanel: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Anchor Calibration")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.white)
+                .textCase(.uppercase)
+
+            HStack(spacing: 8) {
+                Picker("Anchor A", selection: $anchorStartIndex) {
+                    ForEach(availablePointIndices, id: \.self) { idx in
+                        Text("P\(idx + 1)").tag(idx)
+                    }
+                }
+                .pickerStyle(.menu)
+                .disabled(model.floorPoints.count < 2)
+
+                Picker("Anchor B", selection: $anchorEndIndex) {
+                    ForEach(availablePointIndices, id: \.self) { idx in
+                        Text("P\(idx + 1)").tag(idx)
+                    }
+                }
+                .pickerStyle(.menu)
+                .disabled(model.floorPoints.count < 2)
+
+                TextField("Known distance (m)", text: $knownDistanceMetersText)
+                    .textFieldStyle(.roundedBorder)
+                    .keyboardType(.decimalPad)
+            }
+
+            Text(calibrationStatusText)
+                .font(.caption2)
+                .foregroundStyle(.white.opacity(0.88))
+        }
+        .padding(10)
+        .background(Color.black.opacity(0.42))
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
     @ViewBuilder
@@ -113,56 +323,76 @@ public struct ARKitCameraFloorplanSheet: View {
         .background(.thinMaterial)
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
+
+    private func normalizeAnchorSelections() {
+        let count = model.floorPoints.count
+        guard count > 0 else {
+            anchorStartIndex = 0
+            anchorEndIndex = 1
+            return
+        }
+
+        anchorStartIndex = min(max(anchorStartIndex, 0), count - 1)
+        anchorEndIndex = min(max(anchorEndIndex, 0), count - 1)
+
+        if count >= 2, anchorStartIndex == anchorEndIndex {
+            anchorEndIndex = (anchorStartIndex + 1) % count
+        }
+    }
+
+    private func format(_ value: Double) -> String {
+        String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), value)
+    }
 }
 
 private final class ARKitFloorplanCaptureModel: ObservableObject {
+    struct AnchorCalibration {
+        let startIndex: Int
+        let endIndex: Int
+        let knownDistanceMeters: Double
+        let measuredDistanceMeters: Double
+        let scaleFactor: Double
+    }
+
     @Published var floorPoints: [SIMD3<Float>] = []
     @Published var hintText: String = "Move slowly, point at floor corners, and tap to place points."
+    @Published var isWalkLoopRecording: Bool = false
+    @Published var walkLoopSampleCount: Int = 0
 
-    var wallSegmentCount: Int {
-        wallSegments.count
+    private var currentWorkflow: CameraFloorplanWorkflow = .quick360Draft
+    private var walkTracePoints: [SIMD3<Float>] = []
+    private var lastWalkTracePoint: SIMD3<Float>?
+    private var lastWalkSampleTime: TimeInterval = 0
+
+    func wallSegmentCount(using calibration: AnchorCalibration?) -> Int {
+        wallSegments(from: calibratedPoints(using: calibration)).count
     }
 
-    var areaSquareMeters: Double {
-        guard floorPoints.count >= 3 else { return 0 }
-        var area: Float = 0
-        for index in floorPoints.indices {
-            let p1 = floorPoints[index]
-            let p2 = floorPoints[(index + 1) % floorPoints.count]
-            area += p1.x * p2.z - p2.x * p1.z
-        }
-        return abs(Double(area)) * 0.5
+    func areaSquareMeters(using calibration: AnchorCalibration?) -> Double {
+        areaSquareMeters(for: calibratedPoints(using: calibration))
     }
 
-    var areaSquareFeet: Double {
-        areaSquareMeters * 10.7639
+    func areaSquareFeet(using calibration: AnchorCalibration?) -> Double {
+        areaSquareMeters(using: calibration) * 10.7639
     }
 
-    var areaLabel: String {
-        if areaSquareFeet <= 0 { return "Pending" }
-        return "\(Int(areaSquareFeet.rounded())) sq ft"
-    }
-
-    private var wallSegments: [(start: SIMD3<Float>, end: SIMD3<Float>)] {
-        guard floorPoints.count >= 2 else { return [] }
-
-        var segments: [(start: SIMD3<Float>, end: SIMD3<Float>)] = []
-        for index in 0..<(floorPoints.count - 1) {
-            segments.append((floorPoints[index], floorPoints[index + 1]))
-        }
-
-        if floorPoints.count >= 3 {
-            segments.append((floorPoints[floorPoints.count - 1], floorPoints[0]))
-        }
-
-        return segments.filter { segment in
-            simd_length(segment.end - segment.start) > 0.02
-        }
+    func areaLabel(using calibration: AnchorCalibration?) -> String {
+        let value = areaSquareFeet(using: calibration)
+        if value <= 0 { return "Pending" }
+        return "\(Int(value.rounded())) sq ft"
     }
 
     func append(point: SIMD3<Float>) {
         floorPoints.append(point)
         hintText = "Point \(floorPoints.count) captured. Keep going along wall boundary."
+    }
+
+    var allowsTapCapture: Bool {
+        currentWorkflow != .walkLoopNoAnchor
+    }
+
+    func notifyTapDisabledInWalkMode() {
+        hintText = "Walk mode uses motion trace. Tap Start Walk Loop and walk around boundary."
     }
 
     func removeLastPoint() {
@@ -177,14 +407,111 @@ private final class ARKitFloorplanCaptureModel: ObservableObject {
 
     func resetPoints() {
         floorPoints.removeAll()
-        hintText = "Reset complete. Tap floor corners to capture again."
+        walkTracePoints.removeAll()
+        walkLoopSampleCount = 0
+        isWalkLoopRecording = false
+        lastWalkTracePoint = nil
+        lastWalkSampleTime = 0
+        if currentWorkflow == .walkLoopNoAnchor {
+            hintText = "Reset complete. Tap Start Walk Loop to capture again."
+        } else {
+            hintText = "Reset complete. Tap floor corners to capture again."
+        }
+    }
+
+    func startWalkLoopCapture() {
+        isWalkLoopRecording = true
+        walkTracePoints.removeAll()
+        walkLoopSampleCount = 0
+        floorPoints.removeAll()
+        lastWalkTracePoint = nil
+        lastWalkSampleTime = 0
+        hintText = "Walk capture started. Move slowly around wall boundary and return near start."
+    }
+
+    func stopWalkLoopCapture() {
+        guard isWalkLoopRecording else { return }
+        isWalkLoopRecording = false
+
+        let points = buildOutlineFromWalkTrace()
+        if points.count >= 3 {
+            floorPoints = points
+            hintText = "Walk loop complete. Generated \(points.count) outline points."
+        } else {
+            hintText = "Walk trace was too short. Try another loop with slower movement."
+        }
+    }
+
+    func ingestWalkPose(point: SIMD3<Float>, timestamp: TimeInterval) {
+        guard isWalkLoopRecording else { return }
+
+        if lastWalkSampleTime > 0, timestamp - lastWalkSampleTime < 0.18 {
+            return
+        }
+
+        if let lastWalkTracePoint {
+            let distance = simd_length(point - lastWalkTracePoint)
+            guard distance >= 0.14 else { return }
+        }
+
+        walkTracePoints.append(point)
+        walkLoopSampleCount = walkTracePoints.count
+        lastWalkTracePoint = point
+        lastWalkSampleTime = timestamp
+
+        if walkLoopSampleCount % 5 == 0 {
+            hintText = "Walking capture: \(walkLoopSampleCount) samples. Keep tracing wall boundary."
+        }
+    }
+
+    func setWorkflowHint(_ workflow: CameraFloorplanWorkflow) {
+        currentWorkflow = workflow
+        if workflow != .walkLoopNoAnchor, isWalkLoopRecording {
+            isWalkLoopRecording = false
+            hintText = "Walk capture stopped."
+        }
+        switch workflow {
+        case .quick360Draft:
+            hintText = "Quick draft mode. Capture points fast for approximate plan."
+        case .walkLoopNoAnchor:
+            hintText = "Walk loop mode. Start capture, walk around boundary once, then stop."
+        case .anchorCalibrated:
+            hintText = "Anchor mode. Capture points, then set a known length for calibrated output."
+        }
     }
 
     func notifyTrackingIssue() {
         hintText = "Cannot lock floor point. Move slower and point at floor texture/corner."
     }
 
-    func finalizeScanResult() throws -> ScanResult {
+    func makeCalibration(startIndex: Int, endIndex: Int, knownDistanceMeters: Double) -> AnchorCalibration? {
+        guard floorPoints.count >= 2 else { return nil }
+        guard startIndex >= 0, startIndex < floorPoints.count else { return nil }
+        guard endIndex >= 0, endIndex < floorPoints.count else { return nil }
+        guard startIndex != endIndex else { return nil }
+        guard knownDistanceMeters > 0 else { return nil }
+
+        let start = floorPoints[startIndex]
+        let end = floorPoints[endIndex]
+        let measured = Double(simd_length(end - start))
+        guard measured > 0.05 else { return nil }
+
+        let scale = knownDistanceMeters / measured
+        guard scale.isFinite, scale > 0.1, scale < 20 else { return nil }
+
+        return AnchorCalibration(
+            startIndex: startIndex,
+            endIndex: endIndex,
+            knownDistanceMeters: knownDistanceMeters,
+            measuredDistanceMeters: measured,
+            scaleFactor: scale
+        )
+    }
+
+    func finalizeScanResult(
+        workflow: CameraFloorplanWorkflow,
+        calibration: AnchorCalibration?
+    ) throws -> ScanResult {
         guard floorPoints.count >= 3 else {
             throw NSError(
                 domain: "ARKitFloorplan",
@@ -193,7 +520,16 @@ private final class ARKitFloorplanCaptureModel: ObservableObject {
             )
         }
 
-        let segments = wallSegments
+        if workflow.requiresCalibration, calibration == nil {
+            throw NSError(
+                domain: "ARKitFloorplan",
+                code: 4,
+                userInfo: [NSLocalizedDescriptionKey: "Anchor workflow requires valid known-distance calibration."]
+            )
+        }
+
+        let outputPoints = calibratedPoints(using: calibration)
+        let segments = wallSegments(from: outputPoints)
         guard !segments.isEmpty else {
             throw NSError(
                 domain: "ARKitFloorplan",
@@ -202,18 +538,37 @@ private final class ARKitFloorplanCaptureModel: ObservableObject {
             )
         }
 
+        let areaSqM = areaSquareMeters(for: outputPoints)
+        let areaSqFt = areaSqM * 10.7639
+
+        let qualityLabel: String
+        switch workflow {
+        case .quick360Draft:
+            qualityLabel = "draft_preview"
+        case .walkLoopNoAnchor:
+            qualityLabel = "walk_loop_estimate"
+        case .anchorCalibrated:
+            qualityLabel = "calibrated_deliverable"
+        }
+
         var metadata: [String: String] = [
             "provider": "ARKitCameraFloorplanProvider",
-            "camera_floorplan_points": String(floorPoints.count),
+            "camera_floorplan_points": String(outputPoints.count),
             "wall_segment_count": String(segments.count),
             "capture_mode": "camera_floorplan_arkit",
+            "camera_floorplan_workflow": workflow.metadataValue,
+            "camera_floorplan_quality": qualityLabel,
             "camera_floorplan_closed": "true",
-            "camera_floorplan_area_m2": formatNumber(areaSquareMeters),
-            "camera_floorplan_area_sqft": formatNumber(areaSquareFeet)
+            "camera_floorplan_area_m2": formatNumber(areaSqM),
+            "camera_floorplan_area_sqft": formatNumber(areaSqFt)
         ]
 
-        for (index, point) in floorPoints.enumerated() {
+        for (index, point) in outputPoints.enumerated() {
             metadata["floor_point_\(index)"] = pointString(point)
+        }
+
+        for (index, rawPoint) in floorPoints.enumerated() {
+            metadata["raw_floor_point_\(index)"] = pointString(rawPoint)
         }
 
         for (index, segment) in segments.enumerated() {
@@ -224,12 +579,143 @@ private final class ARKitFloorplanCaptureModel: ObservableObject {
             metadata["\(prefix)y2"] = formatNumber(Double(segment.end.z))
         }
 
+        if let calibration {
+            metadata["anchor_start_index"] = String(calibration.startIndex)
+            metadata["anchor_end_index"] = String(calibration.endIndex)
+            metadata["anchor_known_distance_m"] = formatNumber(calibration.knownDistanceMeters)
+            metadata["anchor_measured_distance_m"] = formatNumber(calibration.measuredDistanceMeters)
+            metadata["anchor_scale_factor"] = formatNumber(calibration.scaleFactor)
+        }
+
+        if workflow == .walkLoopNoAnchor {
+            metadata["walk_trace_sample_count"] = String(walkLoopSampleCount)
+        }
+
         return ScanResult(
             source: .videoCapture,
-            squareFeet: max(1, areaSquareFeet),
+            squareFeet: max(1, areaSqFt),
             hasVideoAttachment: false,
             metadata: metadata
         )
+    }
+
+    private func calibratedPoints(using calibration: AnchorCalibration?) -> [SIMD3<Float>] {
+        guard let calibration else { return floorPoints }
+        guard calibration.startIndex >= 0, calibration.startIndex < floorPoints.count else { return floorPoints }
+
+        let anchor = floorPoints[calibration.startIndex]
+        let scale = Float(calibration.scaleFactor)
+        return floorPoints.map { point in
+            let delta = point - anchor
+            return anchor + delta * scale
+        }
+    }
+
+    private func areaSquareMeters(for points: [SIMD3<Float>]) -> Double {
+        guard points.count >= 3 else { return 0 }
+        var area: Float = 0
+        for index in points.indices {
+            let p1 = points[index]
+            let p2 = points[(index + 1) % points.count]
+            area += p1.x * p2.z - p2.x * p1.z
+        }
+        return abs(Double(area)) * 0.5
+    }
+
+    private func wallSegments(from points: [SIMD3<Float>]) -> [(start: SIMD3<Float>, end: SIMD3<Float>)] {
+        guard points.count >= 2 else { return [] }
+
+        var segments: [(start: SIMD3<Float>, end: SIMD3<Float>)] = []
+        for index in 0..<(points.count - 1) {
+            segments.append((points[index], points[index + 1]))
+        }
+
+        if points.count >= 3 {
+            segments.append((points[points.count - 1], points[0]))
+        }
+
+        return segments.filter { segment in
+            simd_length(segment.end - segment.start) > 0.02
+        }
+    }
+
+    private func buildOutlineFromWalkTrace() -> [SIMD3<Float>] {
+        guard walkTracePoints.count >= 6 else { return [] }
+
+        let simplified = simplifyWalkTrace(walkTracePoints, minDistance: 0.26)
+        guard simplified.count >= 4 else {
+            return deduplicatePoints(simplified, minimumDistance: 0.30)
+        }
+
+        var corners: [SIMD3<Float>] = []
+        if let first = simplified.first {
+            corners.append(first)
+        }
+
+        for index in 1..<(simplified.count - 1) {
+            let prev = simplified[index - 1]
+            let current = simplified[index]
+            let next = simplified[index + 1]
+
+            let inVector = simd_float2(current.x - prev.x, current.z - prev.z)
+            let outVector = simd_float2(next.x - current.x, next.z - current.z)
+            let inLength = simd_length(inVector)
+            let outLength = simd_length(outVector)
+            guard inLength > 0.24, outLength > 0.24 else { continue }
+
+            let inDir = inVector / inLength
+            let outDir = outVector / outLength
+            let dotValue = max(-1.0, min(1.0, simd_dot(inDir, outDir)))
+            let angleDegrees = Double(acos(dotValue) * 180 / .pi)
+
+            if angleDegrees >= 24, angleDegrees <= 165 {
+                corners.append(current)
+            }
+        }
+
+        if let last = simplified.last {
+            corners.append(last)
+        }
+
+        var deduped = deduplicatePoints(corners, minimumDistance: 0.32)
+        guard deduped.count >= 3 else { return deduped }
+
+        if let first = deduped.first, let last = deduped.last, simd_length(last - first) < 0.9 {
+            deduped.removeLast()
+        }
+
+        return deduped
+    }
+
+    private func simplifyWalkTrace(_ points: [SIMD3<Float>], minDistance: Float) -> [SIMD3<Float>] {
+        guard !points.isEmpty else { return [] }
+        var result: [SIMD3<Float>] = [points[0]]
+        var anchor = points[0]
+        for point in points.dropFirst() {
+            if simd_length(point - anchor) >= minDistance {
+                result.append(point)
+                anchor = point
+            }
+        }
+        if let last = points.last, let existingLast = result.last, simd_length(last - existingLast) > 0.01 {
+            result.append(last)
+        }
+        return result
+    }
+
+    private func deduplicatePoints(_ points: [SIMD3<Float>], minimumDistance: Float) -> [SIMD3<Float>] {
+        guard !points.isEmpty else { return [] }
+        var deduped: [SIMD3<Float>] = [points[0]]
+        for point in points.dropFirst() {
+            guard let last = deduped.last else {
+                deduped.append(point)
+                continue
+            }
+            if simd_length(point - last) >= minimumDistance {
+                deduped.append(point)
+            }
+        }
+        return deduped
     }
 
     private func pointString(_ point: SIMD3<Float>) -> String {
@@ -292,6 +778,10 @@ private struct ARKitFloorplanCameraView: UIViewRepresentable {
 
         @objc
         func handleTap(_ recognizer: UITapGestureRecognizer) {
+            if !model.allowsTapCapture {
+                model.notifyTapDisabledInWalkMode()
+                return
+            }
             guard let view = sceneView else { return }
             let location = recognizer.location(in: view)
 
@@ -299,6 +789,14 @@ private struct ARKitFloorplanCameraView: UIViewRepresentable {
                 model.append(point: point)
             } else {
                 model.notifyTrackingIssue()
+            }
+        }
+
+        func renderer(_ renderer: SCNSceneRenderer, updateAtTime time: TimeInterval) {
+            guard model.isWalkLoopRecording else { return }
+            guard let position = sceneView?.pointOfView?.simdWorldPosition else { return }
+            DispatchQueue.main.async { [weak self] in
+                self?.model.ingestWalkPose(point: position, timestamp: time)
             }
         }
 
@@ -322,14 +820,14 @@ private struct ARKitFloorplanCameraView: UIViewRepresentable {
             guard points.count >= 2 else { return }
 
             for index in 0..<(points.count - 1) {
-                if let edgeNode = lineNode(from: points[index], to: points[index + 1], color: .systemTeal, width: 2.4) {
+                if let edgeNode = lineNode(from: points[index], to: points[index + 1], color: .systemTeal) {
                     edgeNode.name = NodeName.edge
                     root.addChildNode(edgeNode)
                 }
             }
 
             if points.count >= 3,
-               let closureNode = lineNode(from: points[points.count - 1], to: points[0], color: .systemOrange, width: 2.2) {
+               let closureNode = lineNode(from: points[points.count - 1], to: points[0], color: .systemOrange) {
                 closureNode.name = NodeName.closure
                 root.addChildNode(closureNode)
             }
@@ -371,7 +869,7 @@ private struct ARKitFloorplanCameraView: UIViewRepresentable {
             return node
         }
 
-        private func lineNode(from start: SIMD3<Float>, to end: SIMD3<Float>, color: UIColor, width: CGFloat) -> SCNNode? {
+        private func lineNode(from start: SIMD3<Float>, to end: SIMD3<Float>, color: UIColor) -> SCNNode? {
             let length = simd_length(end - start)
             guard length > 0.001 else { return nil }
 
@@ -389,10 +887,6 @@ private struct ARKitFloorplanCameraView: UIViewRepresentable {
             let node = SCNNode(geometry: geometry)
             node.geometry?.firstMaterial?.transparency = 0.96
             node.renderingOrder = 300
-
-            // SceneKit line width is controlled via lineShader/layer in many contexts;
-            // this keeps intent explicit even if some devices clamp visual thickness.
-            node.geometry?.firstMaterial?.setValue(width, forKey: "lineWidth")
             return node
         }
     }
