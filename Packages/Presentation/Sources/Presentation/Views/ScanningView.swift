@@ -8,6 +8,7 @@ public struct ScanningView: View {
     @ObservedObject private var viewModel: LeadFlowViewModel
     @State private var isShowingRoomPlanSheet = false
     @State private var isShowingPhotoCaptureSheet = false
+    @State private var isShowingCameraFloorplanSheet = false
     @State private var isNavigatingToInterview = false
     @State private var sketchStrokes: [CameraSketchStroke] = []
     @State private var activeSketchPoints: [CGPoint] = []
@@ -54,6 +55,9 @@ public struct ScanningView: View {
             roomPlanSheet
         }
         #endif
+        .fullScreenCover(isPresented: $isShowingCameraFloorplanSheet) {
+            cameraFloorplanSheet
+        }
         #if canImport(UIKit)
         .fullScreenCover(isPresented: $isShowingPhotoCaptureSheet) {
             CameraPhotoCaptureSheet(
@@ -121,7 +125,7 @@ public struct ScanningView: View {
                     set: { viewModel.setIndoorCaptureMode(useCamera: $0 == 1) }
                 )) {
                     Text("LiDAR").tag(0)
-                    Text("Camera Photos").tag(1)
+                    Text("Camera Floorplan").tag(1)
                 }
                 .pickerStyle(.segmented)
             }
@@ -266,22 +270,25 @@ public struct ScanningView: View {
 
             Divider()
 
-            HStack {
-                Text("Source")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Text(viewModel.draft?.scanResult?.source.rawValue ?? "Pending")
-                    .font(.footnote.weight(.semibold))
-            }
+            statusRow(label: "Source", value: viewModel.draft?.scanResult?.source.rawValue ?? "Pending")
+            statusRow(label: "Estimated Area", value: areaText)
 
-            HStack {
-                Text("Estimated Area")
+            if let workflow = scanMetadata["camera_floorplan_workflow"], !workflow.isEmpty {
+                statusRow(label: "Camera Workflow", value: workflow)
+            }
+            if let quality = scanMetadata["camera_floorplan_quality"], !quality.isEmpty {
+                statusRow(label: "Camera Quality", value: quality)
+            }
+            if let confidence = scanMetadata["camera_floorplan_confidence"], !confidence.isEmpty {
+                statusRow(label: "Camera Confidence", value: confidence)
+            }
+            if let photoCount = scanMetadata["photo_count"], !photoCount.isEmpty {
+                statusRow(label: "Photo Count", value: photoCount)
+            }
+            if scanMetadata["camera_floorplan_downgraded"] == "true" {
+                Text("Single-photo draft mode is active. Capture a second 360 photo to improve geometry quality.")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Text(areaText)
-                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.orange)
             }
 
             if let photoCount = viewModel.draft?.scanResult?.photoAttachments?.count, photoCount > 0 {
@@ -413,7 +420,7 @@ public struct ScanningView: View {
         case .roomPlan:
             return "Start LiDAR Scan"
         case .videoWalkthrough:
-            return "Capture Named Photo"
+            return "Start Camera Floorplan"
         case .outdoorVideoWithGPS:
             return "Start Outdoor Capture"
         }
@@ -435,7 +442,7 @@ public struct ScanningView: View {
         case .roomPlan:
             return "RoomPlan LiDAR Capture"
         case .videoWalkthrough:
-            return "Camera Photo Capture"
+            return "ARKit Camera Floorplan"
         case .outdoorVideoWithGPS:
             return "Outdoor Video with GPS"
         }
@@ -446,7 +453,7 @@ public struct ScanningView: View {
         case .roomPlan:
             return "Walk slowly and capture all walls, doors and major objects."
         case .videoWalkthrough:
-            return "Take photos one by one. After each photo, input a name."
+            return "Open camera floorplan and choose your workflow (360 photos, walk-loop, or anchor-calibrated)."
         case .outdoorVideoWithGPS:
             return "Record outdoor boundary video with location metadata."
         }
@@ -464,14 +471,21 @@ public struct ScanningView: View {
     }
 
     private var areaText: String {
-        guard let squareFeet = viewModel.draft?.scanResult?.squareFeet else {
-            return "Pending"
+        if let squareFeet = viewModel.draft?.scanResult?.squareFeet, squareFeet > 0 {
+            return "\(Int(squareFeet.rounded())) sq ft"
         }
-        return "\(Int(squareFeet.rounded())) sq ft"
+        if let estimated = scanMetadata["camera_floorplan_area_sqft"], let value = Double(estimated), value > 0 {
+            return "\(Int(value.rounded())) sq ft"
+        }
+        return "Pending"
     }
 
     private var usesCameraSketchMode: Bool {
         viewModel.scanRoute == .outdoorVideoWithGPS
+    }
+
+    private var scanMetadata: [String: String] {
+        viewModel.draft?.scanResult?.metadata ?? [:]
     }
 
     private var sketchPointCount: Int {
@@ -526,16 +540,24 @@ public struct ScanningView: View {
         return path
     }
 
+    private func statusRow(label: String, value: String) -> some View {
+        HStack {
+            Text(label)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            Spacer()
+            Text(value)
+                .font(.footnote.weight(.semibold))
+                .multilineTextAlignment(.trailing)
+        }
+    }
+
     private func startScan() {
         switch viewModel.scanRoute {
         case .roomPlan:
             isShowingRoomPlanSheet = true
         case .videoWalkthrough:
-            #if canImport(UIKit)
-            isShowingPhotoCaptureSheet = true
-            #else
-            viewModel.recordScanFailure(NSError(domain: "Scan", code: 1, userInfo: [NSLocalizedDescriptionKey: "Camera capture is unavailable on this platform."]))
-            #endif
+            isShowingCameraFloorplanSheet = true
         case .outdoorVideoWithGPS:
             do {
                 try viewModel.runScanSimulation()
@@ -553,6 +575,21 @@ public struct ScanningView: View {
 private struct CameraSketchStroke: Identifiable {
     let id = UUID()
     let points: [CGPoint]
+}
+
+extension ScanningView {
+    @ViewBuilder
+    private var cameraFloorplanSheet: some View {
+        ARKitCameraFloorplanSheet { result in
+            switch result {
+            case let .success(scanResult):
+                try? viewModel.applyScanResult(scanResult)
+            case let .failure(error):
+                viewModel.recordScanFailure(error)
+            }
+            isShowingCameraFloorplanSheet = false
+        }
+    }
 }
 
 #if canImport(UIKit) && canImport(AVFoundation)

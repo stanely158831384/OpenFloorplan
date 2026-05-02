@@ -14,9 +14,17 @@ public struct LeadPackageBuilder: Sendable {
 
     public func buildPackage(from draft: LeadDraft) throws -> LeadPackage {
         let schema = UnifiedLeadSchema(from: draft)
-        let isPhotoMode = draft.scanResult?.source == .photoCapture
-        let floorPlanImageURL = isPhotoMode ? nil : try compileFloorPlanPNG(from: draft, schema: schema, destination: nil)
-        let roomTypePlanImageURL = isPhotoMode ? nil : try compileRoomTypePlanPNG(from: draft, schema: schema, destination: nil)
+        let scanResult = draft.scanResult
+        let isPhotoMode = scanResult?.source == .photoCapture
+        let hasCameraFloorplanGeometry = hasFloorplanGeometryMetadata(scanResult?.metadata ?? [:])
+        let canGenerateFloorplanArtifacts = !isPhotoMode || hasCameraFloorplanGeometry
+
+        let floorPlanImageURL = canGenerateFloorplanArtifacts
+            ? try compileFloorPlanPNG(from: draft, schema: schema, destination: nil)
+            : nil
+        let roomTypePlanImageURL = canGenerateFloorplanArtifacts
+            ? try compileRoomTypePlanPNG(from: draft, schema: schema, destination: nil)
+            : nil
         let pdfURL = try compiler.compile(
             draft: draft,
             schema: schema,
@@ -24,10 +32,12 @@ public struct LeadPackageBuilder: Sendable {
             roomTypePlanImageURL: roomTypePlanImageURL,
             destination: nil
         )
-        let dxfURL = isPhotoMode ? nil : try compileDXF(from: draft, schema: schema, destination: nil)
+        let dxfURL = canGenerateFloorplanArtifacts ? try compileDXF(from: draft, schema: schema, destination: nil) : nil
         let objURL = isPhotoMode ? nil : try compileOBJ(schema: schema, destination: nil)
         let ifcURL = isPhotoMode ? nil : try compileIFC(schema: schema, destination: nil)
-        let floorPlanSummaryURL = isPhotoMode ? nil : try compileFloorPlanSummaryJSON(from: draft, schema: schema, destination: nil)
+        let floorPlanSummaryURL = canGenerateFloorplanArtifacts
+            ? try compileFloorPlanSummaryJSON(from: draft, schema: schema, destination: nil)
+            : nil
         let sourceModelURL = isPhotoMode ? nil : try stagedSourceModelIfAvailable(from: draft.scanResult, projectID: schema.projectID)
         let e57URL = isPhotoMode ? nil : try stagedE57IfAvailable(from: draft.scanResult, projectID: schema.projectID)
         let photoAttachmentURLs = try stagedPhotoAttachmentsIfAvailable(from: draft.scanResult, projectID: schema.projectID)
@@ -681,6 +691,7 @@ public struct LeadPackageBuilder: Sendable {
     private func compileFloorPlanSummaryJSON(from draft: LeadDraft, schema: UnifiedLeadSchema, destination: URL?) throws -> URL {
         let targetURL = destination ?? FileManager.default.temporaryDirectory
             .appendingPathComponent("lead-\(schema.projectID)-floorplan-summary.json")
+        let metadata = draft.scanResult?.metadata ?? [:]
         let geometry = makeFloorPlanGeometry(from: draft, schema: schema)
         let wallSegmentsJSON: [[String: Double]] = geometry.segments.map { segment in
             [
@@ -690,7 +701,7 @@ public struct LeadPackageBuilder: Sendable {
                 "y2": roundTo3(segment.y2)
             ]
         }
-        let doorSegmentsJSON: [[String: Double]] = extractDoorSegments(from: draft.scanResult?.metadata ?? [:]).map { segment in
+        let doorSegmentsJSON: [[String: Double]] = extractDoorSegments(from: metadata).map { segment in
             [
                 "x1": roundTo3(segment.x1),
                 "y1": roundTo3(segment.y1),
@@ -698,7 +709,7 @@ public struct LeadPackageBuilder: Sendable {
                 "y2": roundTo3(segment.y2)
             ]
         }
-        let windowSegmentsJSON: [[String: Double]] = extractWindowSegments(from: draft.scanResult?.metadata ?? [:]).map { segment in
+        let windowSegmentsJSON: [[String: Double]] = extractWindowSegments(from: metadata).map { segment in
             [
                 "x1": roundTo3(segment.x1),
                 "y1": roundTo3(segment.y1),
@@ -706,7 +717,7 @@ public struct LeadPackageBuilder: Sendable {
                 "y2": roundTo3(segment.y2)
             ]
         }
-        let openingSegmentsJSON: [[String: Double]] = extractOpeningSegments(from: draft.scanResult?.metadata ?? [:]).map { segment in
+        let openingSegmentsJSON: [[String: Double]] = extractOpeningSegments(from: metadata).map { segment in
             [
                 "x1": roundTo3(segment.x1),
                 "y1": roundTo3(segment.y1),
@@ -714,7 +725,7 @@ public struct LeadPackageBuilder: Sendable {
                 "y2": roundTo3(segment.y2)
             ]
         }
-        let objectRectsJSON: [[String: Any]] = extractObjectRects(from: draft.scanResult?.metadata ?? [:]).map { rect in
+        let objectRectsJSON: [[String: Any]] = extractObjectRects(from: metadata).map { rect in
             [
                 "label": rect.label,
                 "cx": roundTo3(rect.cx),
@@ -725,11 +736,11 @@ public struct LeadPackageBuilder: Sendable {
             ]
         }
 
-        let summary: [String: Any] = [
+        var summary: [String: Any] = [
             "project_id": schema.projectID,
-            "zone_name": draft.scanResult?.metadata["zone_name"] ?? "",
-            "floor_label": draft.scanResult?.metadata["floor_label"] ?? "",
-            "area_note": draft.scanResult?.metadata["area_note"] ?? "",
+            "zone_name": metadata["zone_name"] ?? "",
+            "floor_label": metadata["floor_label"] ?? "",
+            "area_note": metadata["area_note"] ?? "",
             "overall_bounds_m": [
                 "min_x": roundTo3(geometry.minX),
                 "min_z": roundTo3(geometry.minY),
@@ -744,9 +755,137 @@ public struct LeadPackageBuilder: Sendable {
             "opening_segments": openingSegmentsJSON,
             "objects": objectRectsJSON
         ]
+        if let cameraEstimator = makeCameraEstimatorSummary(from: metadata) {
+            summary["camera_floorplan_estimator"] = cameraEstimator
+        }
         let data = try JSONSerialization.data(withJSONObject: summary, options: [.prettyPrinted, .sortedKeys])
         try data.write(to: targetURL, options: .atomic)
         return targetURL
+    }
+
+    private func makeCameraEstimatorSummary(from metadata: [String: String]) -> [String: Any]? {
+        guard metadata["capture_mode"] == "camera_floorplan_arkit" || metadata["camera_floorplan_workflow"] != nil else {
+            return nil
+        }
+
+        var estimator: [String: Any] = [:]
+        if let workflow = metadata["camera_floorplan_workflow"], !workflow.isEmpty {
+            estimator["workflow"] = workflow
+        }
+        if let quality = metadata["camera_floorplan_quality"], !quality.isEmpty {
+            estimator["quality"] = quality
+        }
+        if let confidence = metadata["camera_floorplan_confidence"], !confidence.isEmpty {
+            estimator["confidence"] = confidence
+        }
+        if let mode = metadata["camera_floorplan_effective_mode"], !mode.isEmpty {
+            estimator["effective_mode"] = mode
+        }
+        if let generatedFrom = metadata["camera_floorplan_generated_from"], !generatedFrom.isEmpty {
+            estimator["generated_from"] = generatedFrom
+        }
+        if let photoCount = Int(metadata["photo_count"] ?? "") {
+            estimator["photo_count"] = photoCount
+        }
+        if let recommended = Int(metadata["camera_floorplan_recommended_photo_count"] ?? "") {
+            estimator["recommended_photo_count"] = recommended
+        }
+        if let downgraded = boolFromMetadata(metadata["camera_floorplan_downgraded"]) {
+            estimator["downgraded"] = downgraded
+        }
+
+        var estimatedRoom: [String: Any] = [:]
+        if let width = doubleFromMetadata(metadata["camera_floorplan_estimated_width_m"]) {
+            estimatedRoom["width_m"] = roundTo3(width)
+        }
+        if let depth = doubleFromMetadata(metadata["camera_floorplan_estimated_depth_m"]) {
+            estimatedRoom["depth_m"] = roundTo3(depth)
+        }
+        if let areaM2 = doubleFromMetadata(metadata["camera_floorplan_area_m2"]) {
+            estimatedRoom["area_m2"] = roundTo3(areaM2)
+        }
+        if let areaSqFt = doubleFromMetadata(metadata["camera_floorplan_area_sqft"]) {
+            estimatedRoom["area_sqft"] = roundTo3(areaSqFt)
+        }
+        if !estimatedRoom.isEmpty {
+            estimator["estimated_room"] = estimatedRoom
+        }
+
+        var manualAdjustments: [String: Any] = [:]
+        if let enabled = boolFromMetadata(metadata["camera_floorplan_manual_adjustments_enabled"]) {
+            manualAdjustments["enabled"] = enabled
+        }
+        if let doorRatio = doubleFromMetadata(metadata["camera_floorplan_manual_door_ratio"]) {
+            manualAdjustments["door_ratio"] = roundTo3(doorRatio)
+        }
+        if let windowRatio = doubleFromMetadata(metadata["camera_floorplan_manual_window_ratio"]) {
+            manualAdjustments["window_ratio"] = roundTo3(windowRatio)
+        }
+        if !manualAdjustments.isEmpty {
+            estimator["manual_adjustments"] = manualAdjustments
+        }
+
+        var pairMetrics: [String: Any] = [:]
+        if let score = doubleFromMetadata(metadata["camera_floorplan_confidence_score"]) {
+            pairMetrics["confidence_score"] = roundTo3(score)
+        }
+        if let similarity = doubleFromMetadata(metadata["camera_floorplan_pair_similarity"]) {
+            pairMetrics["similarity"] = roundTo3(similarity)
+        }
+        if let parallax = doubleFromMetadata(metadata["camera_floorplan_pair_parallax"]) {
+            pairMetrics["parallax"] = roundTo3(parallax)
+        }
+        if let shiftX = doubleFromMetadata(metadata["camera_floorplan_pair_shift_x"]) {
+            pairMetrics["shift_x"] = roundTo3(shiftX)
+        }
+        if let shiftY = doubleFromMetadata(metadata["camera_floorplan_pair_shift_y"]) {
+            pairMetrics["shift_y"] = roundTo3(shiftY)
+        }
+        if let lumaDelta = doubleFromMetadata(metadata["camera_floorplan_pair_luma_delta"]) {
+            pairMetrics["luma_delta"] = roundTo3(lumaDelta)
+        }
+        if let edgeDelta = doubleFromMetadata(metadata["camera_floorplan_pair_edge_delta"]) {
+            pairMetrics["edge_delta"] = roundTo3(edgeDelta)
+        }
+        if let baseline = doubleFromMetadata(metadata["camera_floorplan_pair_baseline_m"]) {
+            pairMetrics["baseline_m"] = roundTo3(baseline)
+        }
+        if let yawDelta = doubleFromMetadata(metadata["camera_floorplan_pair_yaw_delta_norm"]) {
+            pairMetrics["yaw_delta_norm"] = roundTo3(yawDelta)
+        }
+        if let hasPose = boolFromMetadata(metadata["camera_floorplan_pair_has_pose"]) {
+            pairMetrics["has_pose_pair"] = hasPose
+        }
+        if let edgeA = doubleFromMetadata(metadata["camera_floorplan_photo_a_edge_density"]) {
+            pairMetrics["photo_a_edge_density"] = roundTo3(edgeA)
+        }
+        if let edgeB = doubleFromMetadata(metadata["camera_floorplan_photo_b_edge_density"]) {
+            pairMetrics["photo_b_edge_density"] = roundTo3(edgeB)
+        }
+        if !pairMetrics.isEmpty {
+            estimator["pair_metrics"] = pairMetrics
+        }
+
+        return estimator.isEmpty ? nil : estimator
+    }
+
+    private func doubleFromMetadata(_ value: String?) -> Double? {
+        guard let value else { return nil }
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        return Double(trimmed)
+    }
+
+    private func boolFromMetadata(_ value: String?) -> Bool? {
+        guard let value else { return nil }
+        switch value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "true", "1", "yes":
+            return true
+        case "false", "0", "no":
+            return false
+        default:
+            return nil
+        }
     }
 
     private func stagedE57IfAvailable(from scanResult: ScanResult?, projectID: String) throws -> URL? {
@@ -782,6 +921,11 @@ public struct LeadPackageBuilder: Sendable {
         }
 
         return stagedURLs
+    }
+
+    private func hasFloorplanGeometryMetadata(_ metadata: [String: String]) -> Bool {
+        let wallSegments = sanitizeAndDeduplicateSegments(extractWallSegments(from: metadata))
+        return !wallSegments.isEmpty
     }
 
     private func extractWallSegments(from metadata: [String: String]) -> [WallSegment2D] {

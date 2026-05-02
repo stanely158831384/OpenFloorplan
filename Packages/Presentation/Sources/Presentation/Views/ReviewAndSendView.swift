@@ -28,6 +28,7 @@ public struct ReviewAndSendView: View {
     public var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                cameraQualityWarningCard
                 summaryCard
                 packageActionsCard
                 emailCard
@@ -54,6 +55,44 @@ public struct ReviewAndSendView: View {
     private func triggerAutoGenerationIfNeeded() {
         Task {
             await viewModel.generatePDFPackage()
+        }
+    }
+
+    private var scanMetadata: [String: String] {
+        viewModel.draft?.scanResult?.metadata ?? [:]
+    }
+
+    private var cameraQualityWarningText: String? {
+        guard scanMetadata["camera_floorplan_workflow"] == "photo_360_capture" else { return nil }
+        if scanMetadata["camera_floorplan_downgraded"] == "true" {
+            return "Current scan is single-photo draft mode. For customer delivery, recapture a second 360 photo from the opposite side."
+        }
+        let confidence = scanMetadata["camera_floorplan_confidence"]?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
+        if confidence == "low" {
+            return "Current scan confidence is LOW. Recommended: retake the two 360 photos before sending to customer."
+        }
+        return nil
+    }
+
+    @ViewBuilder
+    private var cameraQualityWarningCard: some View {
+        if let warning = cameraQualityWarningText {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Scan Quality Notice")
+                    .font(.caption.weight(.semibold))
+                    .textCase(.uppercase)
+                    .foregroundStyle(Color.orange)
+                Text(warning)
+                    .font(.footnote)
+                    .foregroundStyle(.primary)
+            }
+            .padding(12)
+            .background(Color.orange.opacity(0.14))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(Color.orange.opacity(0.5), lineWidth: 1)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
     }
 
@@ -139,6 +178,12 @@ public struct ReviewAndSendView: View {
                 .background(PrototypeDesignSystem.field)
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
 
+            if let warning = cameraQualityWarningText {
+                Text(warning)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.orange)
+            }
+
             #if canImport(UIKit)
             Button("Send PDF To Customer") {
                 guard let handoffPresenter else { return }
@@ -182,91 +227,63 @@ public struct ReviewAndSendView: View {
     @ViewBuilder
     private var generatedFileCard: some View {
         if let package = viewModel.lastGeneratedPackage {
-            let isPhotoMode = viewModel.draft?.scanResult?.source == .photoCapture
+            let metadata = viewModel.draft?.scanResult?.metadata ?? [:]
             VStack(alignment: .leading, spacing: 8) {
                 Text("Generated Package")
                     .font(.caption)
                     .foregroundStyle(PrototypeDesignSystem.textSecondary)
                     .textCase(.uppercase)
-                Text("PDF: \(package.pdfURL.lastPathComponent)")
-                    .font(.subheadline.weight(.semibold))
-                Text(package.pdfURL.path)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                if let zipURL = package.compressedArchiveURL {
-                    Text("ZIP: \(zipURL.lastPathComponent)")
-                        .font(.subheadline.weight(.semibold))
-                    Text(zipURL.path)
+
+                generatedFileRow(label: "PDF", url: package.pdfURL)
+                generatedFileRow(label: "ZIP", url: package.compressedArchiveURL)
+                generatedFileRow(label: "Floor Plan", url: package.floorPlanImageURL)
+                generatedFileRow(label: "Room Type Plan", url: package.roomTypePlanImageURL)
+                generatedFileRow(label: "FloorPlan Summary", url: package.floorPlanSummaryURL)
+                generatedFileRow(label: "DXF", url: package.dxfURL)
+                generatedFileRow(label: "OBJ", url: package.objURL)
+                generatedFileRow(label: "IFC", url: package.ifcURL)
+                generatedFileRow(label: "E57", url: package.e57URL)
+                generatedFileRow(label: "Source Model", url: package.sourceModelURL)
+
+                if !package.photoAttachmentURLs.isEmpty {
+                    Text("Photo Attachments: \(package.photoAttachmentURLs.count)")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+
+                if let workflow = metadata["camera_floorplan_workflow"], !workflow.isEmpty {
+                    Text("Camera Workflow: \(workflow)")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+                if let quality = metadata["camera_floorplan_quality"], !quality.isEmpty {
+                    Text("Camera Quality: \(quality)")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
-                if isPhotoMode {
-                    Text("Mode: Camera photo package")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                    Text("Photo Attachments: \(package.photoAttachmentURLs.count)")
+                if let confidence = metadata["camera_floorplan_confidence"], !confidence.isEmpty {
+                    Text("Camera Confidence: \(confidence)")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
-                } else {
-                    if let dxfURL = package.dxfURL {
-                        Text("DXF: \(dxfURL.lastPathComponent)")
-                            .font(.subheadline.weight(.semibold))
-                        Text(dxfURL.path)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                    if let objURL = package.objURL {
-                        Text("OBJ: \(objURL.lastPathComponent)")
-                            .font(.subheadline.weight(.semibold))
-                        Text(objURL.path)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                    if let ifcURL = package.ifcURL {
-                        Text("IFC: \(ifcURL.lastPathComponent)")
-                            .font(.subheadline.weight(.semibold))
-                        Text(ifcURL.path)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                    if let e57URL = package.e57URL {
-                        Text("E57: \(e57URL.lastPathComponent)")
-                            .font(.subheadline.weight(.semibold))
-                        Text(e57URL.path)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                    if let floorPlanURL = package.floorPlanImageURL {
-                        Text("Floor Plan: \(floorPlanURL.lastPathComponent)")
-                            .font(.subheadline.weight(.semibold))
-                        Text(floorPlanURL.path)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                    if let roomTypePlanURL = package.roomTypePlanImageURL {
-                        Text("Room Type Plan: \(roomTypePlanURL.lastPathComponent)")
-                            .font(.subheadline.weight(.semibold))
-                        Text(roomTypePlanURL.path)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                    if let floorPlanSummaryURL = package.floorPlanSummaryURL {
-                        Text("FloorPlan Summary: \(floorPlanSummaryURL.lastPathComponent)")
-                            .font(.subheadline.weight(.semibold))
-                        Text(floorPlanSummaryURL.path)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                    if let sourceModelURL = package.sourceModelURL {
-                        Text("Source Model: \(sourceModelURL.lastPathComponent)")
-                            .font(.subheadline.weight(.semibold))
-                        Text(sourceModelURL.path)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
+                }
+                if metadata["camera_floorplan_downgraded"] == "true" {
+                    Text("Camera Mode: auto-downgraded single-photo draft")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
             }
             .prototypeCard()
+        }
+    }
+
+    @ViewBuilder
+    private func generatedFileRow(label: String, url: URL?) -> some View {
+        if let url {
+            Text("\(label): \(url.lastPathComponent)")
+                .font(.subheadline.weight(.semibold))
+            Text(url.path)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
         }
     }
 
