@@ -128,6 +128,18 @@ public struct PDFCompiler: PDFCompiling {
         if let zone = metadata["zone_name"], !zone.isEmpty { lines.append("Zone: \(zone)") }
         if let floor = metadata["floor_label"], !floor.isEmpty { lines.append("Floor: \(floor)") }
         if let note = metadata["area_note"], !note.isEmpty { lines.append("Area Note: \(note)") }
+        if let workflow = metadata["camera_floorplan_workflow"], !workflow.isEmpty {
+            lines.append("Camera Workflow: \(workflow)")
+        }
+        if let quality = metadata["camera_floorplan_quality"], !quality.isEmpty {
+            lines.append("Camera Quality: \(quality)")
+        }
+        if let downgraded = metadata["camera_floorplan_downgraded"], downgraded == "true" {
+            lines.append("Camera Mode: Auto-downgraded (single 360 photo)")
+        }
+        if let photoCount = metadata["photo_count"], !photoCount.isEmpty {
+            lines.append("Captured Photos: \(photoCount)")
+        }
         return lines
     }
 

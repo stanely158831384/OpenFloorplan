@@ -224,7 +224,13 @@ public final class LeadFlowViewModel: ObservableObject {
     @Published public private(set) var isInstallingAIModel: Bool = false
     @Published public private(set) var handoffStatusMessage: String?
     @Published public private(set) var manualSaveStatusMessage: String?
-    @Published public private(set) var lastGeneratedPackage: LeadPackage?
+    @Published public private(set) var lastGeneratedPackage: LeadPackage? {
+        didSet {
+            if lastGeneratedPackage == nil {
+                lastGeneratedPackageDraftUpdatedAt = nil
+            }
+        }
+    }
     @Published public private(set) var isGeneratingPDFPackage: Bool = false
     @Published public private(set) var pdfGenerationProgress: Double = 0
     @Published public private(set) var pdfGenerationStatusText: String?
@@ -243,6 +249,7 @@ public final class LeadFlowViewModel: ObservableObject {
     private var environment: AppEnvironment
     private let hardwareGuard: HardwareGuard
     private let capabilities: DeviceCapabilities
+    private var lastGeneratedPackageDraftUpdatedAt: Date?
     private var currentFollowUpQuestionIndex: Int = 0
     private var scopeAgentWaitingTask: Task<Void, Never>?
     private let simpleInterviewQuestions: [String] = [
@@ -828,7 +835,22 @@ public final class LeadFlowViewModel: ObservableObject {
         draft.scanResult = updatedScanResult
         draft.updatedAt = Date()
         self.draft = draft
-        scanStatusMessage = "Scan complete via \(updatedScanResult.source.rawValue)."
+        if updatedScanResult.metadata["camera_floorplan_workflow"] == "photo_360_capture" {
+            let photoCount = Int(updatedScanResult.metadata["photo_count"] ?? "0") ?? 0
+            let downgraded = updatedScanResult.metadata["camera_floorplan_downgraded"] == "true"
+            if photoCount >= 2, !downgraded {
+                let confidence = updatedScanResult.metadata["camera_floorplan_confidence"] ?? "medium"
+                if confidence == "low" {
+                    scanStatusMessage = "360 two-photo capture complete (low confidence). You can continue, or retake from opposite positions for better geometry."
+                } else {
+                    scanStatusMessage = "360 two-photo capture complete. Next: tap Continue to AI Interview."
+                }
+            } else {
+                scanStatusMessage = "360 single-photo draft saved. Add a second photo for better quality, or continue to AI Interview."
+            }
+        } else {
+            scanStatusMessage = "Scan complete via \(updatedScanResult.source.rawValue)."
+        }
     }
 
     public func recordScanFailure(_ error: Error) {
@@ -1153,6 +1175,7 @@ public final class LeadFlowViewModel: ObservableObject {
             try await Task.sleep(nanoseconds: 80_000_000)
 
             lastGeneratedPackage = package
+            lastGeneratedPackageDraftUpdatedAt = draft?.updatedAt
             pdfGenerationProgress = 1
             pdfGenerationStatusText = "PDF package ready."
             handoffStatusMessage = "PDF generated: \(package.pdfURL.lastPathComponent)"
@@ -1388,10 +1411,10 @@ public final class LeadFlowViewModel: ObservableObject {
     }
 
     private func hasUpToDateGeneratedPackage() -> Bool {
-        guard let package = lastGeneratedPackage else { return false }
-        let latestScopeSummary = draft?.scopeSummary?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let packagedScopeSummary = package.schema.scopeSummary.trimmingCharacters(in: .whitespacesAndNewlines)
-        return latestScopeSummary == packagedScopeSummary
+        guard lastGeneratedPackage != nil else { return false }
+        guard let draft else { return false }
+        guard let generatedDraftUpdatedAt = lastGeneratedPackageDraftUpdatedAt else { return false }
+        return generatedDraftUpdatedAt == draft.updatedAt
     }
 
     private func startScopeAgentWaitingHintCountdown() {
