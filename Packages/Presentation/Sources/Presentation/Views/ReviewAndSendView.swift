@@ -28,7 +28,6 @@ public struct ReviewAndSendView: View {
     public var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                cameraQualityWarningCard
                 summaryCard
                 packageActionsCard
                 emailCard
@@ -55,44 +54,6 @@ public struct ReviewAndSendView: View {
     private func triggerAutoGenerationIfNeeded() {
         Task {
             await viewModel.generatePDFPackage()
-        }
-    }
-
-    private var scanMetadata: [String: String] {
-        viewModel.draft?.scanResult?.metadata ?? [:]
-    }
-
-    private var cameraQualityWarningText: String? {
-        guard scanMetadata["camera_floorplan_workflow"] == "photo_360_capture" else { return nil }
-        if scanMetadata["camera_floorplan_downgraded"] == "true" {
-            return "Current scan is single-photo draft mode. For customer delivery, recapture a second 360 photo from the opposite side."
-        }
-        let confidence = scanMetadata["camera_floorplan_confidence"]?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
-        if confidence == "low" {
-            return "Current scan confidence is LOW. Recommended: retake the two 360 photos before sending to customer."
-        }
-        return nil
-    }
-
-    @ViewBuilder
-    private var cameraQualityWarningCard: some View {
-        if let warning = cameraQualityWarningText {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Scan Quality Notice")
-                    .font(.caption.weight(.semibold))
-                    .textCase(.uppercase)
-                    .foregroundStyle(Color.orange)
-                Text(warning)
-                    .font(.footnote)
-                    .foregroundStyle(.primary)
-            }
-            .padding(12)
-            .background(Color.orange.opacity(0.14))
-            .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .stroke(Color.orange.opacity(0.5), lineWidth: 1)
-            )
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
     }
 
@@ -178,12 +139,6 @@ public struct ReviewAndSendView: View {
                 .background(PrototypeDesignSystem.field)
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
 
-            if let warning = cameraQualityWarningText {
-                Text(warning)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.orange)
-            }
-
             #if canImport(UIKit)
             Button("Send PDF To Customer") {
                 guard let handoffPresenter else { return }
@@ -227,7 +182,6 @@ public struct ReviewAndSendView: View {
     @ViewBuilder
     private var generatedFileCard: some View {
         if let package = viewModel.lastGeneratedPackage {
-            let metadata = viewModel.draft?.scanResult?.metadata ?? [:]
             VStack(alignment: .leading, spacing: 8) {
                 Text("Generated Package")
                     .font(.caption)
@@ -248,27 +202,6 @@ public struct ReviewAndSendView: View {
                 if !package.photoAttachmentURLs.isEmpty {
                     Text("Photo Attachments: \(package.photoAttachmentURLs.count)")
                         .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                }
-
-                if let workflow = metadata["camera_floorplan_workflow"], !workflow.isEmpty {
-                    Text("Camera Workflow: \(workflow)")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                }
-                if let quality = metadata["camera_floorplan_quality"], !quality.isEmpty {
-                    Text("Camera Quality: \(quality)")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                if let confidence = metadata["camera_floorplan_confidence"], !confidence.isEmpty {
-                    Text("Camera Confidence: \(confidence)")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                if metadata["camera_floorplan_downgraded"] == "true" {
-                    Text("Camera Mode: auto-downgraded single-photo draft")
-                        .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
             }

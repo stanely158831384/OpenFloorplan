@@ -12,7 +12,6 @@ public struct DeviceCapabilities: Equatable, Sendable {
 
 public enum ScanRoute: Equatable, Sendable {
     case roomPlan
-    case videoWalkthrough
     case outdoorVideoWithGPS
 }
 
@@ -24,10 +23,7 @@ public struct HardwareGuard: Sendable {
         case .landscaping:
             return .outdoorVideoWithGPS
         case .commercial, .residential:
-            if capabilities.hasLiDAR && capabilities.supportsRoomPlan {
-                return .roomPlan
-            }
-            return .videoWalkthrough
+            return .roomPlan
         }
     }
 }

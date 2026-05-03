@@ -208,14 +208,13 @@ public final class LeadFlowViewModel: ObservableObject {
     @Published public var scanFloorLabel: String = ""
     @Published public var scanAreaNote: String = ""
     @Published public var enableColorReferenceCapture: Bool = false
-    @Published public var preferCameraForIndoorCapture: Bool = false
 
     @Published public private(set) var draft: LeadDraft?
     @Published public private(set) var crmLeads: [LeadDraft] = []
     @Published public private(set) var crmStatusMessage: String?
     @Published public private(set) var questions: [ScopeQuestion] = []
     @Published public private(set) var answers: [ScopeAnswer] = []
-    @Published public private(set) var scanRoute: ScanRoute = .videoWalkthrough
+    @Published public private(set) var scanRoute: ScanRoute = .roomPlan
     @Published public private(set) var scanStatusMessage: String?
     @Published public private(set) var isGeneratingScope: Bool = false
     @Published public private(set) var aiModelAvailabilityDescription: String = "Unknown"
@@ -270,7 +269,6 @@ public final class LeadFlowViewModel: ObservableObject {
         self.environment = environment
         self.hardwareGuard = hardwareGuard
         self.capabilities = capabilities
-        self.preferCameraForIndoorCapture = !(capabilities.hasLiDAR && capabilities.supportsRoomPlan)
         if environment.featureFlags.onDeviceLLMEnabled {
             self.selectedAIProvider = .appleOnDevice
         } else if environment.featureFlags.geminiNanoAdapterEnabled {
@@ -771,18 +769,8 @@ public final class LeadFlowViewModel: ObservableObject {
             let scanResult = try provider.finalizeScan()
             try applyScanResult(scanResult)
         } catch {
-            // Demo resilience: if RoomPlan path is unavailable on this hardware, degrade gracefully.
-            if scanRoute == .roomPlan {
-                let fallbackProvider = VideoCaptureProvider(estimatedSquareFeet: 500)
-                fallbackProvider.startScan(in: MockScanHostView())
-                let scanResult = try fallbackProvider.finalizeScan()
-                try applyScanResult(scanResult)
-                scanRoute = .videoWalkthrough
-                scanStatusMessage = "LiDAR scan unavailable on this device. Switched to camera photo capture."
-            } else {
-                scanStatusMessage = "Scan failed: \(error.localizedDescription)"
-                throw error
-            }
+            scanStatusMessage = "Scan failed: \(error.localizedDescription)"
+            throw error
         }
     }
 
@@ -835,22 +823,7 @@ public final class LeadFlowViewModel: ObservableObject {
         draft.scanResult = updatedScanResult
         draft.updatedAt = Date()
         self.draft = draft
-        if updatedScanResult.metadata["camera_floorplan_workflow"] == "photo_360_capture" {
-            let photoCount = Int(updatedScanResult.metadata["photo_count"] ?? "0") ?? 0
-            let downgraded = updatedScanResult.metadata["camera_floorplan_downgraded"] == "true"
-            if photoCount >= 2, !downgraded {
-                let confidence = updatedScanResult.metadata["camera_floorplan_confidence"] ?? "medium"
-                if confidence == "low" {
-                    scanStatusMessage = "360 two-photo capture complete (low confidence). You can continue, or retake from opposite positions for better geometry."
-                } else {
-                    scanStatusMessage = "360 two-photo capture complete. Next: tap Continue to AI Interview."
-                }
-            } else {
-                scanStatusMessage = "360 single-photo draft saved. Add a second photo for better quality, or continue to AI Interview."
-            }
-        } else {
-            scanStatusMessage = "Scan complete via \(updatedScanResult.source.rawValue)."
-        }
+        scanStatusMessage = "Scan complete via \(updatedScanResult.source.rawValue)."
     }
 
     public func recordScanFailure(_ error: Error) {
@@ -887,16 +860,6 @@ public final class LeadFlowViewModel: ObservableObject {
 
     public var supportsLiDARCapture: Bool {
         capabilities.hasLiDAR && capabilities.supportsRoomPlan
-    }
-
-    public var canChooseIndoorCaptureMode: Bool {
-        selectedCategory != .landscaping && supportsLiDARCapture
-    }
-
-    public func setIndoorCaptureMode(useCamera: Bool) {
-        guard canChooseIndoorCaptureMode else { return }
-        preferCameraForIndoorCapture = useCamera
-        refreshScanRoute()
     }
 
     #if canImport(UIKit)
@@ -1245,11 +1208,7 @@ public final class LeadFlowViewModel: ObservableObject {
             scanRoute = .outdoorVideoWithGPS
             return
         }
-        if supportsLiDARCapture {
-            scanRoute = preferCameraForIndoorCapture ? .videoWalkthrough : .roomPlan
-            return
-        }
-        scanRoute = .videoWalkthrough
+        scanRoute = .roomPlan
     }
 
     public func resolveLidarModelURL(for scan: ScanResult) -> URL? {

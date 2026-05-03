@@ -15,8 +15,6 @@ public struct DefaultMeasurementProviderFactory: Sendable {
         switch route {
         case .roomPlan:
             return RoomPlanProvider()
-        case .videoWalkthrough:
-            return VideoCaptureProvider()
         case .outdoorVideoWithGPS:
             return OutdoorVideoProvider()
         }

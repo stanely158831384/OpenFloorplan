@@ -13,13 +13,13 @@ final class HardwareGuardTests: XCTestCase {
         XCTAssertEqual(route, .roomPlan)
     }
 
-    func testNonLiDARResidentialRoutesToVideo() {
+    func testNonLiDARResidentialRoutesToRoomPlan() {
         let route = sut.route(
             for: .residential,
             capabilities: .init(hasLiDAR: false, supportsRoomPlan: false)
         )
 
-        XCTAssertEqual(route, .videoWalkthrough)
+        XCTAssertEqual(route, .roomPlan)
     }
 
     func testLandscapingAlwaysRoutesToOutdoorVideo() {

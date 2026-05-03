@@ -77,19 +77,6 @@ public struct ScanArchiveDetailView: View {
                                 }
                             }
                         }
-                        if let workflow = scan.metadata["camera_floorplan_workflow"], !workflow.isEmpty {
-                            Text("Camera Workflow: \(workflow)")
-                        }
-                        if let quality = scan.metadata["camera_floorplan_quality"], !quality.isEmpty {
-                            Text("Camera Quality: \(quality)")
-                        }
-                        if let confidence = scan.metadata["camera_floorplan_confidence"], !confidence.isEmpty {
-                            Text("Camera Confidence: \(confidence)")
-                        }
-                        if scan.metadata["camera_floorplan_downgraded"] == "true" {
-                            Text("Camera Mode: Auto-downgraded single-photo draft")
-                                .foregroundStyle(.orange)
-                        }
                         if let wallCount = scan.metadata["wall_segment_count"], !wallCount.isEmpty {
                             Text("Wall Segments: \(wallCount)")
                         }
